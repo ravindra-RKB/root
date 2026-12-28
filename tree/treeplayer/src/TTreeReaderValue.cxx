@@ -211,7 +211,10 @@ ROOT::Internal::TTreeReaderValueBase::EReadStatus ROOT::Internal::TTreeReaderVal
          break;
       case EReadType::kDefault:
          // intentional fall through.
-      default: fProxyReadFunc = &TTreeReaderValueBase::ProxyReadDefaultImpl;
+      default:
+         // No specialised function, e.g. for a leaf with a leaf count. This must not select ProxyReadDefaultImpl, which
+         // would call itself forever.
+         fProxyReadFunc = &TTreeReaderValueBase::ProxyReadTemplate<&TBranchPoxy::Read>;
       }
       return (this->*fProxyReadFunc)();
    }

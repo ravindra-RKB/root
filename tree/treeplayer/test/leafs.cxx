@@ -1,4 +1,5 @@
 #include "TInterpreter.h"
+#include "TMemFile.h"
 #include "TTree.h"
 #include "TTreeReader.h"
 #include "TTreeReaderValue.h"
@@ -279,6 +280,43 @@ TEST(TTreeReaderLeafs, ArrayLeafTypedefWithDots)
    for (std::size_t i = 0; i < arr.GetSize(); ++i) {
       EXPECT_EQ(arr[i], x[i]);
       EXPECT_EQ(arrWithDot[i], x[i]);
+   }
+   EXPECT_FALSE(r.Next());
+}
+
+// Test for https://github.com/root-project/root/issues/21440
+// Reading a variable-size leaf through the "branch.leaf" syntax never returned if the tree came from a file.
+TEST(TTreeReaderLeafs, VariableSizeLeafFromFile)
+{
+   TMemFile f("mem21440.root", "RECREATE");
+   {
+      TTree t("t", "t");
+      Int_t n = 0;
+      UShort_t x[4] = {};
+      t.Branch("n", &n, "n/I");
+      t.Branch("x", x, "x[n]/s");
+      t.Branch("branch", x, "leaf[n]/s");
+      for (n = 0; n <= 4; ++n) {
+         for (int i = 0; i < n; ++i)
+            x[i] = 10 * n + i;
+         t.Fill();
+      }
+      f.Write();
+   }
+
+   std::unique_ptr<TTree> t{f.Get<TTree>("t")};
+   ASSERT_NE(t, nullptr);
+   TTreeReader r(t.get());
+   TTreeReaderArray<UShort_t> sameName(r, "x.x");
+   TTreeReaderArray<UShort_t> otherName(r, "branch.leaf");
+   for (std::size_t n = 0; n <= 4; ++n) {
+      ASSERT_TRUE(r.Next());
+      ASSERT_EQ(sameName.GetSize(), n);
+      ASSERT_EQ(otherName.GetSize(), n);
+      for (std::size_t i = 0; i < n; ++i) {
+         EXPECT_EQ(sameName[i], 10 * n + i);
+         EXPECT_EQ(otherName[i], 10 * n + i);
+      }
    }
    EXPECT_FALSE(r.Next());
 }
